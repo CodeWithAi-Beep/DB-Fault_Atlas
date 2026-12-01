@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Fault Atlas: hypothesis-driven database troubleshooting for DBAs across SQL, NoSQL and cloud engines.">
+  <title>Fault Atlas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="masthead">
+    <div class="brand">
+      <span class="wordmark" aria-hidden="true"><span class="wm-a">Fault</span> <span class="wm-b">Atlas</span></span>
+      <span class="kicker">hypothesis-driven database forensics</span>
+    </div>
+
+    <form id="ask-form" class="ask" role="search">
+      <label class="visually-hidden" for="ask-input">Describe the problem in your own words</label>
+      <span class="ask-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </span>
+      <input id="ask-input" type="search" autocomplete="off" spellcheck="false"
+        placeholder="Describe it: 'orders page freezes on postgres', 'ORA-01555', 'replica is behind'…">
+      <kbd class="ask-kbd" aria-hidden="true">/</kbd>
+    </form>
+
+    <nav class="modes" aria-label="Views">
+      <div class="mode-indicator" id="mode-indicator" aria-hidden="true"></div>
+      <button type="button" role="tab" data-view="workbench" aria-selected="true">Workbench</button>
+      <button type="button" role="tab" data-view="ask" aria-selected="false">Ask</button>
+      <button type="button" role="tab" data-view="lab" aria-selected="false">Evidence Lab</button>
+      <button type="button" role="tab" data-view="commands" aria-selected="false">Commands</button>
+      <button type="button" role="tab" data-view="atlas" aria-selected="false">Atlas</button>
+      <button type="button" role="tab" data-view="protocol" aria-selected="false">Protocol</button>
+    </nav>
+
+    <button id="theme-toggle" type="button" class="theme-toggle">Theme: auto</button>
+  </header>
+
+  <main id="main">
+    <!-- ============ WORKBENCH ============ -->
+    <section id="view-workbench" class="view" role="tabpanel" aria-label="Workbench">
+      <div class="wb" id="wb">
+        <aside class="wb-left" id="wb-left" aria-label="Engine and observations">
+          <div class="step reveal" style="--i:0">
+            <h2><span class="num">1</span> Engine</h2>
+            <div id="engine-grid" class="engine-grid"></div>
+            <p id="engine-internals" class="internals"></p>
+          </div>
+          <div class="step reveal" style="--i:1">
+            <h2><span class="num">2</span> What do you observe?</h2>
+            <p class="hint">Click a signal to cycle it: unknown, present, absent. Heavier signals move the ranking more.</p>
+            <div class="signal-bar">
+              <span id="answered" class="muted" aria-live="polite"></span>
+              <button id="clear-signals" type="button" class="btn-ghost">Reset marks</button>
+            </div>
+            <div id="signals" class="signals"></div>
+          </div>
+        </aside>
+
+        <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabindex="0" aria-valuemin="260" aria-valuemax="720" aria-valuenow="380">
+          <span class="grip" aria-hidden="true"></span>
+        </div>
+
+        <section class="wb-right" aria-label="Ranked hypotheses">
+          <div id="next-check" class="next-check" hidden></div>
+          <div id="hypotheses" class="hypotheses"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- ============ ASK ============ -->
+    <section id="view-ask" class="view" role="tabpanel" aria-label="Ask" hidden>
+      <div class="ask-view">
+        <div class="ask-hero reveal" style="--i:0">
+          <h2>Ask in your own words</h2>
+          <p>Typos are fine. Synonyms work: "slow" finds latency, "frozen" finds blocking. Error codes are matched exactly. Naming an engine narrows results to it.</p>
+          <div class="examples" id="examples"></div>
+        </div>
+        <div id="ask-understood" class="understood" aria-live="polite"></div>
+        <div id="ask-results" class="ask-results"></div>
+      </div>
+    </section>
+
+    <!-- ============ EVIDENCE LAB ============ -->
+    <section id="view-lab" class="view" role="tabpanel" aria-label="Evidence Lab" hidden>
+      <div class="lab">
+        <div class="lab-intro reveal" style="--i:0">
+          <h2>Evidence Lab</h2>
+          <p>Paste output from the command you ran: psql rows, MySQL status, mongosh JSON, redis INFO, cbstats, Oracle or SQL Server grids. Rules read it locally and report what they find. Nothing leaves this page.</p>
+        </div>
+        <div class="lab-controls reveal" style="--i:1">
+          <label class="field">Engine
+            <select id="lab-engine"></select>
+          </label>
+          <button id="lab-sample" type="button" class="btn-ghost">Load sample</button>
+          <button id="lab-analyze" type="button" class="primary">Analyze</button>
+        </div>
+        <label class="field field-wide reveal" style="--i:2">Command output
+          <textarea id="lab-text" spellcheck="false" rows="12" placeholder="Paste output here, or click Load sample."></textarea>
+        </label>
+        <p id="lab-status" class="muted" aria-live="polite"></p>
+        <div id="lab-results" class="lab-results"></div>
+      </div>
+    </section>
+
+    <!-- ============ COMMANDS ============ -->
+    <section id="view-commands" class="view" role="tabpanel" aria-label="Command reference" hidden>
+      <div class="cmd-filters reveal" style="--i:0">
+        <input id="cmd-search" type="search" placeholder="Find a command: 'kill session', 'replica status', 'plan'…" aria-label="Search commands">
+        <select id="cmd-engine" aria-label="Engine"></select>
+        <select id="cmd-risk" aria-label="Risk">
+          <option value="all">Any risk</option>
+          <option value="Read-only">Read-only</option>
+          <option value="Changes state">Changes state</option>
+          <option value="Destructive">Destructive</option>
+        </select>
+      </div>
+      <p id="cmd-count" class="muted"></p>
+      <div id="cmd-grid" class="cmd-grid"></div>
+    </section>
+
+    <!-- ============ ATLAS ============ -->
+    <section id="view-atlas" class="view" role="tabpanel" aria-label="Atlas" hidden>
+      <div class="atlas-filters reveal" style="--i:0">
+        <input id="atlas-search" type="search" placeholder="Filter hypotheses (typos and synonyms work)" aria-label="Filter hypotheses">
+        <select id="atlas-engine" aria-label="Engine"></select>
+        <select id="atlas-category" aria-label="Area"></select>
+      </div>
+      <p id="atlas-count" class="muted"></p>
+      <div id="atlas-grid" class="atlas-grid"></div>
+    </section>
+
+    <!-- ============ PROTOCOL ============ -->
+    <section id="view-protocol" class="view" role="tabpanel" aria-label="Protocol" hidden>
+      <div class="protocol">
+        <div class="protocol-col reveal" style="--i:0">
+          <h2>First ten minutes</h2>
+          <ol id="triage"></ol>
+        </div>
+        <div class="protocol-col reveal" style="--i:1">
+          <h2>Ground rules</h2>
+          <ul id="safety"></ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="dialog" class="dialog" aria-label="Issue analysis"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <footer class="foot">
+    Guidance only. Verify SQL and commands against your exact engine version and run them in non-production first.
+  </footer>
+
+  <script src="js/knowledge.js"></script>
+  <script src="js/core.js"></script>
+  <script src="js/engines.js"></script>
+  <script src="js/issues-relational.js"></script>
+  <script src="js/issues-postgres-mysql.js"></script>
+  <script src="js/issues-nosql.js"></script>
+  <script src="js/issues-couchbase.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/rules-couchbase.js"></script>
+  <script src="js/commands.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

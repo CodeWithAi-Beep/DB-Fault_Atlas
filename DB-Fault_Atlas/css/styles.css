@@ -85,13 +85,14 @@ body {
   font-size: clamp(14px, 0.9vw + 10px, 16px);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
   position: relative;
 }
 body.resizing, body.resizing * { cursor: col-resize !important; user-select: none; }
 
 /* film grain */
+/* Grain overlay: disabled. A full-screen feTurbulence filter repaints on every scroll. */
 body::before {
+  display: none;
   content: '';
   position: fixed;
   inset: 0;
@@ -875,6 +876,44 @@ textarea {
 .fix-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
 .fix .codebox { margin-top: 8px; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- overflow and layout safety ----------
+   Grid and flex children default to min-width:auto, so a long code line can widen a whole
+   column and push cards off screen. These rules let every container shrink to the viewport,
+   and long content wraps or scrolls inside its own box. */
+
+html, body { max-width: 100%; }
+main, .view, .wb, .wb-left, .wb-right, .hypotheses, .ask-view, .ask-results, .result-group,
+.lab, .cmd-grid, .atlas-grid, .result-cards, .protocol, .engine-grid, .signals, .lab-results {
+  min-width: 0;
+  max-width: 100%;
+}
+.cmd-grid > *, .atlas-grid > *, .result-cards > *, .hypotheses > *,
+.hit, .cmd-card, .atlas-card, .hyp, .finding, .step, .sig-group, .field, .engine-tile,
+.fix, .panel, .detail, .dialog {
+  min-width: 0;
+  max-width: 100%;
+}
+.cmd-grid, .atlas-grid, .result-cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+}
+.codebox, .codebox pre {
+  min-width: 0;
+  max-width: 100%;
+}
+.codebox pre {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.cmd-card, .atlas-card, .hit, .hyp, .finding, .fix {
+  overflow-wrap: anywhere;
+}
+/* Long lists: browsers skip layout and paint for cards that are off screen. */
+.cmd-card, .atlas-card, .hit {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
 
 /* ---------- toast ---------- */
 

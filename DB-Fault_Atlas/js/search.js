@@ -343,7 +343,7 @@
         matched += 1;
         total += best;
         perToken.push(token.raw);
-        if (bestField) reasons.push(token.raw + ' in ' + bestField.raw);
+        if (bestField) reasons.push(token.raw);
       }
     }
 
@@ -360,7 +360,7 @@
       }
       if (best > 0) {
         total += best;
-        if (bestField) reasons.push('related: ' + bestField.raw);
+        if (bestField) reasons.push('~' + bestField.raw);
       }
     }
 

@@ -563,7 +563,7 @@
       el('div', { class: 'hyp-top' }, badge(hit.item.severity), el('span', { class: 'hyp-cat', text: hit.item.category }), el('span', { class: 'hyp-cat', text: engineNames(hit.item) })),
       el('h3', { class: 'hit-title' }, el('button', { class: 'link', type: 'button', onclick: () => openIssue(hit.item.id), text: hit.item.title })),
       el('p', { class: 'hyp-mech', text: hit.item.summary }),
-      hit.reasons.length ? el('div', { class: 'chips' }, hit.reasons.map((reason) => el('span', { class: 'chip', text: reason }))) : null
+      hit.reasons.length ? el('div', { class: 'chips' }, hit.reasons.map((reason) => el('span', { class: 'chip', text: reason.startsWith('~') ? 'related: ' + reason.slice(1) : 'matched: ' + reason }))) : null
     );
   }
 

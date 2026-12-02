@@ -1,0 +1,29 @@
+[
+  {
+    "id": "field-engine-short-description",
+    "engine": "postgres",
+    "title": "One line naming the problem as users see it",
+    "severity": "High",
+    "category": "Performance",
+    "versions": "Engine versions where you saw it, for example PostgreSQL 14 to 16",
+    "summary": "Two or three sentences: what goes wrong and who notices.",
+    "mechanism": "How the engine causes it. Plain words, no vendor marketing.",
+    "symptoms": ["What the DBA or user observes, first sign first"],
+    "errors": ["Exact error text, if there was one"],
+    "causes": ["Most likely cause first"],
+    "checks": [
+      { "title": "Read-only check that confirms or rules out a cause", "code": "SELECT 1;" }
+    ],
+    "fixes": [
+      {
+        "risk": "Safe",
+        "title": "Fix option, lowest risk first",
+        "steps": ["Step one", "Step two"],
+        "code": ""
+      }
+    ],
+    "escalate": "When to stop and escalate, and to whom",
+    "contributor": "Team or role, for example 'Oracle DBA, payments team'. No personal names.",
+    "source": "Where this was seen: internal incident class, or the vendor documentation section it is based on"
+  }
+]

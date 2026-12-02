@@ -4,10 +4,12 @@
 
   const DBT = window.DBT;
   const STORE_KEY = 'faultatlas.v3';
-  const VIEWS = ['workbench', 'ask', 'lab', 'commands', 'atlas', 'protocol'];
+  const VIEWS = ['home', 'engine', 'ask', 'learn', 'flow', 'lab', 'commands', 'journal', 'atlas', 'protocol', 'reference'];
+  const DIGIT_VIEWS = ['home', 'ask', 'learn', 'flow', 'lab', 'commands', 'journal', 'atlas', 'protocol'];
+  const TAB_FOR_VIEW = { engine: 'home' };
   const THEMES = ['auto', 'light', 'dark'];
-  const RISKS = ['Read-only', 'Changes state', 'Destructive'];
   const RISK_CLASS = { 'Read-only': 'risk-safe', 'Changes state': 'risk-caution', 'Destructive': 'risk-approval', 'Safe': 'risk-safe', 'Caution': 'risk-caution', 'DBA approval': 'risk-approval' };
+  const SEVERITY_RANK = { Critical: 0, High: 1, Medium: 2, Low: 3 };
   const CHECK_LABEL = {
     os: 'Operating system', sqlserver: 'SQL Server', oracle: 'Oracle', postgres: 'PostgreSQL', epas: 'EDB Advanced Server',
     'aurora-pg': 'Aurora PostgreSQL', mysql: 'MySQL / MariaDB', 'aurora-mysql': 'Aurora MySQL', db2: 'Db2', mongodb: 'MongoDB',
@@ -23,27 +25,20 @@
     'redis keys getting evicted',
     'lok wiht blocing'
   ];
-  const MAX_CHIPS = 12;
   const MAX_COMMANDS_SHOWN = 200;
   const DEBOUNCE_MS = 120;
   const TOAST_MS = 1800;
   const COUNT_MS = 700;
-  const SPLIT_MIN = 260;
-  const SPLIT_MAX = 720;
-  const SPLIT_RIGHT_MIN = 360;
-  const SPLIT_STEP = 16;
-  const DEFAULT_SPLIT = 380;
 
   const TRIAGE = window.DB_TRIAGE || [];
   const SAFETY = window.DB_SAFETY || [];
 
   const state = {
-    view: 'workbench',
+    view: 'home',
     engine: 'postgres',
-    answers: {},
     theme: 'auto',
-    split: DEFAULT_SPLIT,
     ask: { query: '' },
+    enginePage: { query: '' },
     lab: { engine: 'postgres', result: null, status: '' },
     commands: { query: '', engine: 'all', risk: 'all' },
     atlas: { query: '', engine: 'all', category: 'all' }
@@ -97,21 +92,6 @@
   function engineNames(issue) {
     if (issue.engines.includes('all')) return 'Relational engines';
     return issue.engines.map(engineName).join(' · ');
-  }
-
-  function stateOf(signalId) {
-    const value = state.answers[signalId];
-    if (value === true) return 'present';
-    if (value === false) return 'absent';
-    return 'unknown';
-  }
-
-  function labelFor(signalId) {
-    for (const issue of DBT.issues) {
-      const found = issue.signals.find((signal) => signal.id === signalId);
-      if (found) return found.label;
-    }
-    return signalId;
   }
 
   /* ---------- feedback: toast, copy, count-up ---------- */
@@ -181,9 +161,7 @@
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
       if (!saved || typeof saved !== 'object') return;
       if (DBT.engines[saved.engine]) state.engine = saved.engine;
-      if (saved.answers && typeof saved.answers === 'object') state.answers = saved.answers;
       if (THEMES.includes(saved.theme)) state.theme = saved.theme;
-      if (typeof saved.split === 'number') state.split = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, saved.split));
     } catch (err) {
       /* storage unavailable or corrupt: keep defaults */
     }
@@ -191,259 +169,17 @@
 
   function saveState() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({
-        engine: state.engine, answers: state.answers, theme: state.theme, split: state.split
-      }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ engine: state.engine, theme: state.theme }));
     } catch (err) {
       /* ignore: state simply will not persist */
     }
   }
 
-  /* ---------- workbench: engines ---------- */
-
-  function renderEngines() {
-    const grid = $('engine-grid');
-    grid.replaceChildren(...DBT.engineOrder.map((id) => {
-      const engine = DBT.engines[id];
-      const active = id === state.engine;
-      const count = DBT.issuesFor(id).length;
-      const tile = el('button', {
-        class: 'engine-tile' + (active ? ' active' : ''),
-        type: 'button',
-        'aria-pressed': String(active),
-        onclick: () => selectEngine(id)
-      },
-        el('span', { class: 'mono-badge', text: engine.short }),
-        el('span', { class: 'tile-name', text: engine.name }),
-        el('span', { class: 'tile-meta', text: engine.family + ' · ' + count + ' hypotheses' })
-      );
-      tile.style.setProperty('--engine', engine.color);
-      return tile;
-    }));
-    const profile = DBT.engines[state.engine];
-    $('engine-internals').textContent = profile ? profile.internals : '';
-  }
-
-  function selectEngine(id) {
-    state.engine = id;
-    saveState();
-    renderEngines();
-    renderSignals();
-    renderHypotheses();
-  }
-
-  /* ---------- workbench: signals ---------- */
-
-  const GLYPH = { present: '●', absent: '✕', unknown: '○' };
-
-  function signalChip(signal) {
-    const current = stateOf(signal.id);
-    return el('button', {
-      class: 'sig sig-' + current,
-      type: 'button',
-      'data-signal': signal.id,
-      'aria-label': signal.label + ': ' + current,
-      title: 'Click to cycle: unknown, present, absent',
-      onclick: () => toggleSignal(signal.id)
-    },
-      el('span', { class: 'sig-glyph', 'aria-hidden': 'true', text: GLYPH[current] }),
-      el('span', { class: 'sig-label', text: signal.label }),
-      el('span', { class: 'sig-weight', 'aria-hidden': 'true', text: 'w' + signal.w })
-    );
-  }
-
-  function renderSignals() {
-    const groups = new Map();
-    for (const signal of DBT.signalsFor(state.engine)) {
-      if (!groups.has(signal.group)) groups.set(signal.group, []);
-      groups.get(signal.group).push(signal);
-    }
-    $('signals').replaceChildren(...[...groups].map(([group, items], index) =>
-      el('fieldset', { class: 'sig-group reveal', style: '--i:' + index },
-        el('legend', { text: group }), items.map(signalChip))
-    ));
-    updateAnsweredCount();
-  }
-
-  function refreshChip(signalId) {
-    const chip = [...document.querySelectorAll('[data-signal]')].find((node) => node.dataset.signal === signalId);
-    if (!chip) return;
-    const current = stateOf(signalId);
-    chip.className = 'sig sig-' + current;
-    chip.setAttribute('aria-label', labelFor(signalId) + ': ' + current);
-    chip.querySelector('.sig-glyph').textContent = GLYPH[current];
-  }
-
-  function toggleSignal(signalId) {
-    const current = state.answers[signalId];
-    const next = current === undefined ? true : current === true ? false : undefined;
-    const answers = Object.assign({}, state.answers);
-    if (next === undefined) delete answers[signalId];
-    else answers[signalId] = next;
-    state.answers = answers;
-    saveState();
-    refreshChip(signalId);
-    updateAnsweredCount();
-    renderHypotheses();
-  }
-
-  function updateAnsweredCount() {
-    const signals = DBT.signalsFor(state.engine);
-    const answered = signals.filter((signal) => state.answers[signal.id] !== undefined).length;
-    $('answered').textContent = answered + ' of ' + signals.length + ' observed';
-  }
-
-  function clearSignals() {
-    state.answers = {};
-    saveState();
-    renderSignals();
-    renderHypotheses();
-    toast('Marks cleared');
-  }
-
-  /* ---------- workbench: hypotheses ---------- */
-
-  function bandClass(band) {
-    return 'band band-' + band.toLowerCase().replace(/\s+/g, '-');
-  }
-
-  function hypothesisCard(ranked, index) {
-    const percent = Math.round(ranked.fit * 100);
-    const band = DBT.band(ranked.fit);
-    const value = el('span', { class: 'ring-value', text: '0%' });
-    const card = el('article', { class: 'hyp', tabindex: '-1' },
-      el('div', { class: 'ring', 'aria-label': percent + ' percent fit' }, value),
-      el('div', { class: 'hyp-body' },
-        el('div', { class: 'hyp-top' },
-          el('span', { class: bandClass(band), text: band }),
-          el('span', { class: 'hyp-cat', text: ranked.issue.category }),
-          badge(ranked.issue.severity)),
-        el('h3', { class: 'hyp-title' },
-          el('button', { class: 'link', type: 'button', onclick: () => openIssue(ranked.issue.id), text: ranked.issue.title })),
-        el('p', { class: 'hyp-mech', text: ranked.issue.mechanism }),
-        el('div', { class: 'chips' }, ranked.matched.slice(0, MAX_CHIPS).map((signal) =>
-          el('span', { class: 'chip chip-yes', text: '● ' + signal.label }))),
-        ranked.conflicts.length
-          ? el('p', { class: 'hyp-conflict', text: ranked.conflicts.length + ' observed as absent, which weakens this hypothesis.' })
-          : null,
-        el('p', { class: 'muted small', text: ranked.open.length + ' signal(s) not yet observed' })
-      )
-    );
-    card.style.setProperty('--p', String(percent));
-    card.style.setProperty('--delay', (index * 70) + 'ms');
-    setTimeout(() => countUp(value, percent, '%'), index * 70 + 120);
-    return card;
-  }
-
-  function renderNextCheck(next) {
-    const box = $('next-check');
-    if (!next) {
-      box.hidden = true;
-      box.replaceChildren();
-      return;
-    }
-    box.hidden = false;
-    const jump = el('button', { class: 'btn-ghost', type: 'button', text: 'Go to signal' });
-    jump.addEventListener('click', () => {
-      const chip = [...document.querySelectorAll('[data-signal]')].find((node) => node.dataset.signal === next.signal.id);
-      if (chip) {
-        chip.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
-        chip.focus();
-      }
-    });
-    box.replaceChildren(
-      el('span', { class: 'kicker', text: 'Next discriminating check' }),
-      el('p', { class: 'nc-text' },
-        'Observe ', el('strong', { text: next.signal.label }),
-        ' to separate ', el('em', { text: next.hypothesis.title }), ' from its closest rivals.'),
-      jump
-    );
-  }
-
-  function renderHypotheses() {
-    const ranked = DBT.rank(state.engine, state.answers);
-    const withEvidence = ranked.filter((item) => item.fit > 0);
-    const anyAnswers = Object.keys(state.answers).length > 0;
-    renderNextCheck(anyAnswers && withEvidence.length ? DBT.nextCheck(ranked) : null);
-
-    if (!withEvidence.length) {
-      $('hypotheses').replaceChildren(el('div', { class: 'empty-state reveal', style: '--i:0' },
-        el('h3', { text: 'No evidence yet' }),
-        el('p', { text: 'Mark what you observe in the signal panel. Each mark re-ranks every hypothesis for this engine and suggests the next check worth running.' }),
-        el('p', { class: 'muted', text: 'Or ask in plain words on the Ask tab, or paste output into the Evidence Lab.' })
-      ));
-      return;
-    }
-    const excluded = ranked.length - withEvidence.length;
-    $('hypotheses').replaceChildren(
-      ...withEvidence.map((item, index) => hypothesisCard(item, index)),
-      excluded > 0 ? el('p', { class: 'muted footnote', text: excluded + ' hypothesis(es) with no matching evidence are hidden.' }) : null
-    );
-  }
-
-  /* ---------- splitter (resizable workbench) ---------- */
-
-  function applySplit(px) {
-    const wb = $('wb');
-    const max = Math.min(SPLIT_MAX, wb.getBoundingClientRect().width - SPLIT_RIGHT_MIN);
-    const clamped = Math.max(SPLIT_MIN, Math.min(max, px));
-    state.split = clamped;
-    wb.style.setProperty('--left-w', clamped + 'px');
-    $('splitter').setAttribute('aria-valuenow', String(Math.round(clamped)));
-    return clamped;
-  }
-
-  function bindSplitter() {
-    const handle = $('splitter');
-    const wb = $('wb');
-    let dragging = false;
-
-    handle.addEventListener('pointerdown', (event) => {
-      dragging = true;
-      handle.setPointerCapture(event.pointerId);
-      document.body.classList.add('resizing');
-    });
-    handle.addEventListener('pointermove', (event) => {
-      if (!dragging) return;
-      const rect = wb.getBoundingClientRect();
-      applySplit(event.clientX - rect.left);
-    });
-    const endDrag = () => {
-      if (!dragging) return;
-      dragging = false;
-      document.body.classList.remove('resizing');
-      saveState();
-    };
-    handle.addEventListener('pointerup', endDrag);
-    handle.addEventListener('pointercancel', endDrag);
-    handle.addEventListener('dblclick', () => { applySplit(DEFAULT_SPLIT); saveState(); });
-    handle.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowLeft') { applySplit(state.split - SPLIT_STEP); saveState(); event.preventDefault(); }
-      if (event.key === 'ArrowRight') { applySplit(state.split + SPLIT_STEP); saveState(); event.preventDefault(); }
-    });
-    window.addEventListener('resize', () => applySplit(state.split));
-  }
-
-  /* ---------- detail dialog ---------- */
+  /* ---------- troubleshooting steps (shared by the engine page and the full view) ---------- */
 
   function resolveEngineFor(issue) {
     if (DBT.appliesTo(issue, state.engine)) return state.engine;
     return DBT.engineOrder.find((engineId) => DBT.appliesTo(issue, engineId)) || state.engine;
-  }
-
-  function weightRows(issue, engineId) {
-    const total = issue.signals.reduce((sum, signal) => sum + signal.w, 0) || 1;
-    return issue.signals.map((signal) => {
-      const current = state.answers[signal.id];
-      const stateName = current === true ? 'present' : current === false ? 'absent' : 'unknown';
-      const row = el('li', { class: 'wrow wrow-' + stateName },
-        el('span', { class: 'wrow-label', text: signal.label }),
-        el('span', { class: 'wbar', 'aria-hidden': 'true' }),
-        el('span', { class: 'wrow-state', text: stateName })
-      );
-      row.querySelector('.wbar').style.setProperty('--w', Math.round((signal.w / total) * 100) + '%');
-      return row;
-    });
   }
 
   function checkBlocks(issue, engineId) {
@@ -476,21 +212,13 @@
   }
 
   function buildEscalation(issue, engineId) {
-    const ranked = DBT.rank(engineId, state.answers);
-    const position = ranked.findIndex((item) => item.issue.id === issue.id);
-    const current = position >= 0 ? ranked[position] : null;
-    const signals = DBT.signalsFor(engineId);
-    const present = signals.filter((signal) => state.answers[signal.id] === true).map((signal) => '  - ' + signal.label);
-    const absent = signals.filter((signal) => state.answers[signal.id] === false).map((signal) => '  - ' + signal.label);
     const lines = [
       'DATABASE ESCALATION: ' + issue.title,
       'Severity: ' + issue.severity,
       'Engine: ' + engineName(engineId),
       'Prepared: ' + new Date().toLocaleString(),
       '',
-      'Leading hypothesis: ' + issue.title + (current ? ' (rank ' + (position + 1) + ', fit ' + Math.round(current.fit * 100) + '%)' : ''),
-      'Observed present:', ...(present.length ? present : ['  - none recorded']),
-      'Observed absent:', ...(absent.length ? absent : ['  - none recorded']),
+      'Summary: ' + issue.summary,
       '', 'Checks (x = done):'
     ];
     DBT.checksFor(issue, engineId).forEach((check, index) => {
@@ -502,13 +230,37 @@
     return lines.join('\n');
   }
 
+  function stepsBlock(issue, engineId) {
+    const checks = DBT.checksFor(issue, engineId);
+    const copyButton = el('button', { class: 'btn-ghost', type: 'button', text: 'Copy escalation summary' });
+    copyButton.addEventListener('click', () => copyText(buildEscalation(issue, engineId), 'Escalation summary copied'));
+    const symptoms = issue.symptoms || [];
+    return el('details', { class: 'steps' },
+      el('summary', { text: 'Troubleshooting steps: ' + checks.length + ' safe check(s), ' + issue.fixes.length + ' fix option(s)' }),
+      el('div', { class: 'steps-body' },
+        el('h4', { text: '1. Confirm the symptom' }),
+        symptoms.length ? el('ul', {}, symptoms.map((symptom) => el('li', { text: symptom }))) : el('p', { class: 'muted', text: issue.mechanism }),
+        issue.errors.length ? el('h4', { text: '2. Match the error text' }) : null,
+        issue.errors.length ? el('ul', { class: 'errors' }, issue.errors.map((error) => el('li', {}, el('code', { text: error })))) : null,
+        el('h4', { text: '3. Run the safe checks (read-only, tick as you go)' }),
+        checkBlocks(issue, engineId),
+        el('h4', { text: '4. Likely causes' }),
+        el('ul', {}, issue.causes.map((cause) => el('li', { text: cause }))),
+        el('h4', { text: '5. Fix options, lowest risk first' }),
+        el('p', { class: 'muted', text: 'Safe = read-only or reversible. Caution = changes config or data, test first. DBA approval = destructive or hard to undo.' }),
+        issue.fixes.map(fixBlock),
+        el('h4', { text: '6. Escalate if still unresolved' }),
+        el('p', { text: issue.escalate }),
+        el('div', { class: 'actions' }, copyButton)
+      ));
+  }
+
+  /* ---------- full issue view (dialog) ---------- */
+
   function buildDetail(issue, engineId) {
     const engine = DBT.engines[engineId];
     const closeButton = el('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', text: '×' });
     closeButton.addEventListener('click', () => $('dialog').close());
-    const copyButton = el('button', { class: 'primary', type: 'button', text: 'Copy escalation summary' });
-    copyButton.addEventListener('click', () => copyText(buildEscalation(issue, engineId), 'Escalation summary copied'));
-
     return el('div', { class: 'detail' },
       el('header', { class: 'detail-head' },
         closeButton,
@@ -521,26 +273,76 @@
       section('Mechanism',
         el('p', { text: issue.mechanism }),
         engine ? el('p', { class: 'muted', text: 'Engine internals: ' + engine.internals }) : null),
-      section('Evidence weights (your marks update the ranking)',
-        el('ul', { class: 'wlist' }, weightRows(issue, engineId))),
       issue.errors.length ? section('Error signatures',
         el('ul', { class: 'errors' }, issue.errors.map((error) => el('li', {}, el('code', { text: error }))))) : null,
       section('Safe checks (read-only, tick as you go)', checkBlocks(issue, engineId)),
       section('Likely causes', el('ul', {}, issue.causes.map((cause) => el('li', { text: cause })))),
-      section('Fix options, lowest risk first',
-        el('p', { class: 'muted', text: 'Safe = read-only or reversible. Caution = changes config or data, test first. DBA approval = destructive or hard to undo.' }),
-        issue.fixes.map(fixBlock)),
-      section('Escalate', el('p', { text: issue.escalate }), el('div', { class: 'actions' }, copyButton))
+      section('Fix options, lowest risk first', issue.fixes.map(fixBlock)),
+      section('Escalate', el('p', { text: issue.escalate }))
     );
   }
 
   function openIssue(issueId) {
     const issue = DBT.issues.find((item) => item.id === issueId);
     if (!issue) return;
-    const engineId = resolveEngineFor(issue);
     const dialog = $('dialog');
-    dialog.replaceChildren(buildDetail(issue, engineId));
+    dialog.replaceChildren(buildDetail(issue, resolveEngineFor(issue)));
     if (!dialog.open) dialog.showModal();
+  }
+
+  /* ---------- engine page: common issues and search for one engine ---------- */
+
+  function bySeverity(a, b) {
+    const rankA = SEVERITY_RANK[a.severity] === undefined ? 9 : SEVERITY_RANK[a.severity];
+    const rankB = SEVERITY_RANK[b.severity] === undefined ? 9 : SEVERITY_RANK[b.severity];
+    return rankA - rankB || a.title.localeCompare(b.title);
+  }
+
+  /* Empty query: every issue for the engine, most severe first. Otherwise: search results, best match first. */
+  function engineIssues(engineId, query) {
+    if (!query.trim()) return DBT.issuesFor(engineId).slice().sort(bySeverity);
+    let hits = [];
+    try {
+      hits = DBT.search(query, { engine: engineId }).issues;
+    } catch (err) {
+      hits = [];
+    }
+    return hits.map((hit) => hit.item).filter((issue) => DBT.appliesTo(issue, engineId));
+  }
+
+  function engineIssueCard(issue, index) {
+    return el('article', { class: 'eng-issue reveal', style: '--i:' + Math.min(index, 12) },
+      el('div', { class: 'hyp-top' }, badge(issue.severity), el('span', { class: 'hyp-cat', text: issue.category })),
+      el('h3', { class: 'hit-title' },
+        el('button', { class: 'link', type: 'button', onclick: () => openIssue(issue.id), text: issue.title })),
+      el('p', { class: 'hyp-mech', text: issue.summary }),
+      stepsBlock(issue, state.engine));
+  }
+
+  function renderEnginePage() {
+    const engine = DBT.engines[state.engine];
+    if (!engine) return;
+    const query = state.enginePage.query;
+    const items = engineIssues(state.engine, query);
+    $('engine-title').textContent = engine.name;
+    $('engine-family').textContent = engine.family + ' · ' + DBT.issuesFor(state.engine).length + ' known issues';
+    $('engine-internals').textContent = engine.internals;
+    $('engine-count').textContent = query.trim()
+      ? items.length + ' issue(s) match "' + query.trim() + '", best match first'
+      : items.length + ' common issue(s), most severe first';
+    $('engine-results').replaceChildren(...(items.length
+      ? items.map(engineIssueCard)
+      : [el('div', { class: 'empty-state reveal', style: '--i:0' },
+          el('h3', { text: 'No issue matches that' }),
+          el('p', { text: 'Describe the symptom (slow, full, locked, down, lag), paste the error text, or name the part (replica, backup, index). Clear the search to see every issue for this engine.' }))]));
+  }
+
+  function openEngine(engineId) {
+    state.engine = engineId;
+    state.enginePage.query = '';
+    $('engine-search').value = '';
+    saveState();
+    switchView('engine');
   }
 
   /* ---------- ask (natural language) ---------- */
@@ -651,10 +453,7 @@
     }
     return el('article', { class: 'finding reveal', style: '--i:' + index },
       el('div', { class: 'hyp-top' }, badge(finding.rule.severity), el('strong', { text: finding.rule.title })),
-      el('p', { text: finding.detail }),
-      finding.rule.implies && finding.rule.implies.length
-        ? el('div', { class: 'chips' }, finding.rule.implies.map((id) => el('span', { class: 'chip chip-yes', text: '● ' + labelFor(id) })))
-        : null);
+      el('p', { text: finding.detail }));
   }
 
   function renderLabResults() {
@@ -664,31 +463,14 @@
       box.replaceChildren();
       return;
     }
-    const impliedIds = DBT.impliedSignals(result.findings.filter((finding) => !finding.error));
     const summary = 'Parsed ' + result.parsed.rows + ' table row(s), ' + result.parsed.keys + ' key/value line(s)'
       + (result.parsed.json ? ', valid JSON' : '') + '. ' + result.findings.length + ' rule(s) reported.';
-    const send = impliedIds.length ? el('button', { class: 'primary', type: 'button', text: 'Send ' + impliedIds.length + ' signal(s) to Workbench' }) : null;
-    if (send) send.addEventListener('click', () => sendToWorkbench(impliedIds));
     box.replaceChildren(
       el('p', { class: 'muted', text: summary }),
-      send,
       result.findings.length
         ? result.findings.map(findingCard)
-        : el('p', { class: 'empty', text: 'No rule fired. Try the matching command for this engine, or mark what you observe in the Workbench.' })
+        : el('p', { class: 'empty', text: 'No rule fired. Try the matching command for this engine, or search the engine page for the symptom.' })
     );
-  }
-
-  function sendToWorkbench(signalIds) {
-    const answers = Object.assign({}, state.answers);
-    for (const id of signalIds) answers[id] = true;
-    state.answers = answers;
-    state.engine = state.lab.engine;
-    saveState();
-    switchView('workbench');
-    renderEngines();
-    renderSignals();
-    renderHypotheses();
-    toast('Signals sent to the Workbench');
   }
 
   function runLabAnalysis() {
@@ -750,6 +532,12 @@
       : [el('p', { class: 'empty', text: 'No command matches. Try a shorter phrase or another engine.' })]));
   }
 
+  function openEngineCommands(engineId) {
+    state.commands.engine = engineId;
+    $('cmd-engine').value = engineId;
+    switchView('commands');
+  }
+
   /* ---------- atlas ---------- */
 
   function atlasItems() {
@@ -778,6 +566,92 @@
       : [el('p', { class: 'empty', text: 'Nothing matches. Clear a filter or use fewer words.' })]));
   }
 
+  /* ---------- journal, report and saving ---------- */
+
+  function renderJournal() {
+    const notes = DBT.journal.list();
+    $('note-count').textContent = notes.length + ' note(s) saved on this computer';
+    $('note-list').replaceChildren(...(notes.length
+      ? notes.map((note, index) => {
+          const remove = el('button', { class: 'btn-ghost small-btn', type: 'button', text: 'Delete' });
+          remove.addEventListener('click', () => {
+            DBT.journal.remove(note.id);
+            renderJournal();
+            toast('Note deleted');
+          });
+          return el('li', { class: 'note reveal', style: '--i:' + Math.min(index, 10) },
+            el('div', { class: 'note-meta' },
+              el('time', { datetime: new Date(note.time).toISOString(), text: new Date(note.time).toLocaleString() }),
+              note.engine ? el('span', { class: 'chip', text: engineName(note.engine) }) : null),
+            el('p', { class: 'note-text', text: note.text }),
+            remove);
+        })
+      : [el('li', { class: 'empty', text: 'No notes yet. Write what you tried, what changed, and what you saw.' })]));
+  }
+
+  function addNote(event) {
+    event.preventDefault();
+    const box = $('note-text');
+    const note = DBT.journal.add(box.value, state.engine);
+    if (!note) {
+      toast('Write something first');
+      return;
+    }
+    box.value = '';
+    renderJournal();
+    toast('Note added');
+  }
+
+  function saveFile(fileName, content) {
+    const host = window.chrome && window.chrome.webview;
+    if (host) {
+      host.postMessage(JSON.stringify({ type: 'save-file', fileName, content }));
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown;charset=utf-8' }));
+    const link = el('a', { href: url, download: fileName });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  function saveReport() {
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const query = state.enginePage.query;
+    const text = DBT.buildReport({
+      engineId: state.engine,
+      query,
+      issues: engineIssues(state.engine, query),
+      notes: DBT.journal.list()
+    });
+    saveFile('fault-atlas-report-' + stamp + '.md', text);
+  }
+
+  function handleHostMessage(event) {
+    let message = event.data;
+    if (typeof message === 'string') {
+      try {
+        message = JSON.parse(message);
+      } catch (err) {
+        return;
+      }
+    }
+    if (!message) return;
+    if (message.type === 'saved') toast('Report saved');
+    else if (message.type === 'cancelled') toast('Save cancelled');
+    else if (message.type === 'error') toast('Could not save: ' + message.message);
+  }
+
+  function openShortcuts() {
+    const dialog = $('shortcuts');
+    $('shortcut-list').replaceChildren(...DBT.SHORTCUTS.flatMap((item) => [
+      el('dt', {}, el('kbd', { text: item.keys })),
+      el('dd', { text: item.action })
+    ]));
+    if (!dialog.open) dialog.showModal();
+  }
+
   /* ---------- protocol ---------- */
 
   function renderProtocol() {
@@ -803,22 +677,77 @@
   function positionIndicator() {
     const active = document.querySelector('.modes [aria-selected="true"]');
     const indicator = $('mode-indicator');
-    if (!active) return;
+    if (!active || !indicator) return;
     indicator.style.width = active.offsetWidth + 'px';
     indicator.style.transform = 'translateX(' + active.offsetLeft + 'px)';
     active.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'auto' });
   }
 
+  /* ---------- home ---------- */
+
+  function firstSentence(text) {
+    const end = text.indexOf('. ');
+    return end === -1 ? text : text.slice(0, end + 1);
+  }
+
+  function homeEngineCard(engineId, index) {
+    const engine = DBT.engines[engineId];
+    const stats = DBT.engineStats(engineId);
+    const card = el('article', { class: 'home-card reveal', style: '--i:' + Math.min(index, 12) },
+      el('div', { class: 'hyp-top' },
+        el('span', { class: 'mono-badge', text: engine.short }),
+        el('span', { class: 'hyp-cat', text: engine.family })),
+      el('h3', { class: 'home-name', text: engine.name }),
+      el('p', { class: 'home-blurb', text: firstSentence(engine.internals) }),
+      el('div', { class: 'chips' },
+        el('span', { class: 'chip', text: stats.hypotheses + ' issues' }),
+        el('span', { class: 'chip', text: stats.rules + ' rules' }),
+        el('span', { class: 'chip', text: stats.commands + ' commands' })),
+      el('div', { class: 'home-actions' },
+        el('button', { type: 'button', class: 'primary', text: 'Open issues', onclick: () => openEngine(engineId) }),
+        el('button', { type: 'button', class: 'btn-ghost', text: 'Commands', onclick: () => openEngineCommands(engineId) })),
+      el('details', { class: 'home-learn' },
+        el('summary', { text: 'Learn how it works' }),
+        el('p', { text: engine.internals }),
+        el('p', { class: 'muted', text: 'Start here: ' + engine.start }),
+        el('button', { type: 'button', class: 'btn-ghost', text: 'Learn this engine', onclick: () => DBT.views.openLearn(engineId) })));
+    card.style.setProperty('--engine', engine.color);
+    return card;
+  }
+
+  function renderHome() {
+    $('home-stats').textContent = DBT.engineOrder.length + ' engines · ' + DBT.issues.length + ' issues · ' +
+      DBT.rules.length + ' rules · ' + DBT.commands.length + ' commands';
+    const groups = DBT.homeGroups().map((group) => el('section', { class: 'home-group', 'aria-labelledby': 'home-' + group.id },
+      el('header', { class: 'home-group-head' },
+        el('h3', { id: 'home-' + group.id, text: group.title }),
+        el('p', { class: 'muted', text: group.blurb })),
+      el('div', { class: 'home-grid' }, group.engines.map((id, index) => homeEngineCard(id, index)))));
+    $('home-groups').replaceChildren(...groups);
+  }
+
+  /* ---------- views ---------- */
+
   function switchView(name) {
     if (!VIEWS.includes(name)) return;
     const apply = () => {
       state.view = name;
+      const tabName = TAB_FOR_VIEW[name] || name;
       for (const view of VIEWS) {
         $('view-' + view).hidden = view !== name;
-        const tab = document.querySelector('[data-view="' + view + '"]');
-        if (tab) tab.setAttribute('aria-selected', String(view === name));
       }
+      document.querySelectorAll('[data-view]').forEach((tab) => {
+        tab.setAttribute('aria-selected', String(tab.dataset.view === tabName));
+      });
       positionIndicator();
+      if (name === 'home') renderHome();
+      if (name === 'engine') renderEnginePage();
+      if (name === 'learn') DBT.views.renderLearn();
+      if (name === 'flow') DBT.views.renderFlow();
+      if (name === 'reference') DBT.reference.render();
+      if (name === 'commands') renderCommands();
+      if (name === 'journal') renderJournal();
+      if (name === 'atlas') renderAtlas();
     };
     if (document.startViewTransition && !reduceMotion()) document.startViewTransition(apply);
     else apply();
@@ -831,7 +760,21 @@
       tab.addEventListener('click', () => switchView(tab.dataset.view));
     });
     $('theme-toggle').addEventListener('click', cycleTheme);
-    $('clear-signals').addEventListener('click', clearSignals);
+    $('save-report').addEventListener('click', saveReport);
+    $('engine-back').addEventListener('click', () => switchView('home'));
+    $('engine-commands').addEventListener('click', () => openEngineCommands(state.engine));
+    $('engine-learn').addEventListener('click', () => DBT.views.openLearn(state.engine));
+    $('engine-search').addEventListener('input', (event) => {
+      state.enginePage.query = event.target.value;
+      renderEnginePage();
+    });
+    $('engine-search-form').addEventListener('submit', (event) => event.preventDefault());
+    $('note-form').addEventListener('submit', addNote);
+    $('shortcuts-open').addEventListener('click', openShortcuts);
+    $('shortcuts').addEventListener('click', (event) => {
+      if (event.target === event.currentTarget || event.target.hasAttribute('data-close-shortcuts')) event.currentTarget.close();
+    });
+    if (window.chrome && window.chrome.webview) window.chrome.webview.addEventListener('message', handleHostMessage);
 
     let askTimer = null;
     $('ask-input').addEventListener('input', () => {
@@ -859,18 +802,23 @@
     document.addEventListener('keydown', (event) => {
       const active = document.activeElement;
       const typing = active && /INPUT|TEXTAREA|SELECT/.test(active.tagName);
-      if (event.key === '/' && !typing && !dialog.open) {
-        event.preventDefault();
-        switchView('ask');
-        $('ask-input').focus();
-      }
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        switchView('ask');
-        $('ask-input').focus();
-      }
+      const dialogOpen = dialog.open || $('shortcuts').open;
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+
+      if (mod && key === 's') { event.preventDefault(); saveReport(); return; }
+      if (mod && key === 'k') { event.preventDefault(); switchView('ask'); $('ask-input').focus(); return; }
+      if (mod && key === 'n') { event.preventDefault(); switchView('journal'); $('note-text').focus(); return; }
+      if (typing || dialogOpen || mod || event.altKey) return;
+      if (event.key === '/') { event.preventDefault(); switchView('ask'); $('ask-input').focus(); return; }
+      if (event.key === '?') { event.preventDefault(); openShortcuts(); return; }
+      const index = Number(event.key) - 1;
+      if (index >= 0 && index < DIGIT_VIEWS.length) switchView(DIGIT_VIEWS[index]);
     });
   }
+
+  /* Shared helpers for the Learn and Flow views (js/views-learn-flow.js). */
+  DBT.ui = { el, $, badge, copyText, fillSelect, engineName, openIssue, switchView };
 
   function init() {
     loadSavedState();
@@ -884,16 +832,11 @@
     fillSelect($('atlas-category'), [['all', 'All areas']].concat(DBT.categories().map((name) => [name, name])));
 
     bindEvents();
-    bindSplitter();
-    applySplit(state.split);
+    DBT.views.init();
+    DBT.reference.init();
     renderProtocol();
     renderExamples();
-    renderEngines();
-    renderSignals();
-    renderHypotheses();
-    renderCommands();
-    renderAtlas();
-    switchView('workbench');
+    switchView('home');
 
     const hashId = location.hash.slice(1);
     if (hashId && DBT.issues.some((issue) => issue.id === hashId)) openIssue(hashId);

@@ -4,11 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="Fault Atlas: hypothesis-driven database troubleshooting for DBAs across SQL, NoSQL and cloud engines.">
+  <meta name="description" content="Fault Atlas: hypothesis-driven database troubleshooting for DBAs. Works fully offline.">
   <title>Fault Atlas</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+  <meta name="theme-color" content="#f3efe6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12151a" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Fault Atlas">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -16,7 +21,7 @@
 
   <header class="masthead">
     <div class="brand">
-      <span class="wordmark" aria-hidden="true"><span class="wm-a">Fault</span> <span class="wm-b">Atlas</span></span>
+      <span class="wordmark" aria-hidden="true">Fault Atlas</span>
       <span class="kicker">hypothesis-driven database forensics</span>
     </div>
 
@@ -31,54 +36,66 @@
     </form>
 
     <nav class="modes" aria-label="Views">
-      <div class="mode-indicator" id="mode-indicator" aria-hidden="true"></div>
-      <button type="button" role="tab" data-view="workbench" aria-selected="true">Workbench</button>
-      <button type="button" role="tab" data-view="ask" aria-selected="false">Ask</button>
-      <button type="button" role="tab" data-view="lab" aria-selected="false">Evidence Lab</button>
-      <button type="button" role="tab" data-view="commands" aria-selected="false">Commands</button>
-      <button type="button" role="tab" data-view="atlas" aria-selected="false">Atlas</button>
-      <button type="button" role="tab" data-view="protocol" aria-selected="false">Protocol</button>
+      <button type="button" role="tab" data-view="home" aria-selected="true" title="1">Home</button>
+      <button type="button" role="tab" data-view="ask" aria-selected="false" title="2">Ask</button>
+      <button type="button" role="tab" data-view="learn" aria-selected="false" title="3">Learn</button>
+      <button type="button" role="tab" data-view="flow" aria-selected="false" title="4">Flow</button>
+      <button type="button" role="tab" data-view="lab" aria-selected="false" title="5">Evidence Lab</button>
+      <button type="button" role="tab" data-view="commands" aria-selected="false" title="6">Commands</button>
+      <button type="button" role="tab" data-view="journal" aria-selected="false" title="7">Journal</button>
+      <button type="button" role="tab" data-view="atlas" aria-selected="false" title="8">Atlas</button>
+      <button type="button" role="tab" data-view="protocol" aria-selected="false" title="9">Protocol</button>
+      <button type="button" role="tab" data-view="reference" aria-selected="false" title="Official manuals, offline">Reference</button>
+      <span id="mode-indicator" class="mode-indicator" aria-hidden="true"></span>
     </nav>
 
-    <button id="theme-toggle" type="button" class="theme-toggle">Theme: auto</button>
+    <div class="mast-actions">
+      <button id="shortcuts-open" type="button" class="theme-toggle" aria-label="Keyboard shortcuts">?</button>
+      <button id="theme-toggle" type="button" class="theme-toggle">Theme: auto</button>
+    </div>
   </header>
 
   <main id="main">
-    <!-- ============ WORKBENCH ============ -->
-    <section id="view-workbench" class="view" role="tabpanel" aria-label="Workbench">
-      <div class="wb" id="wb">
-        <aside class="wb-left" id="wb-left" aria-label="Engine and observations">
-          <div class="step reveal" style="--i:0">
-            <h2><span class="num">1</span> Engine</h2>
-            <div id="engine-grid" class="engine-grid"></div>
-            <p id="engine-internals" class="internals"></p>
-          </div>
-          <div class="step reveal" style="--i:1">
-            <h2><span class="num">2</span> What do you observe?</h2>
-            <p class="hint">Click a signal to cycle it: unknown, present, absent. Heavier signals move the ranking more.</p>
-            <div class="signal-bar">
-              <span id="answered" class="muted" aria-live="polite"></span>
-              <button id="clear-signals" type="button" class="btn-ghost">Reset marks</button>
-            </div>
-            <div id="signals" class="signals"></div>
-          </div>
-        </aside>
+    <!-- ============ HOME ============ -->
+    <section id="view-home" class="view home-view" role="tabpanel" aria-label="Home">
+      <div class="home-hero">
+        <h2>Pick your database</h2>
+        <p>Choose an engine to start a guided diagnosis, read how it works, or open its official documentation. Engines are grouped into relational and NoSQL.</p>
+        <p id="home-stats" class="muted"></p>
+      </div>
+      <div id="home-groups"></div>
+    </section>
 
-        <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="Resize panels" tabindex="0" aria-valuemin="260" aria-valuemax="720" aria-valuenow="380">
-          <span class="grip" aria-hidden="true"></span>
+    <!-- ============ ENGINE ISSUES ============ -->
+    <section id="view-engine" class="view engine-view" role="tabpanel" aria-label="Engine issues" hidden>
+      <div class="engine-page">
+        <div class="engine-head">
+          <button id="engine-back" type="button" class="btn-ghost">← All engines</button>
+          <div class="engine-titles">
+            <h2 id="engine-title"></h2>
+            <p id="engine-family" class="muted"></p>
+          </div>
+          <div class="engine-head-actions">
+            <button id="engine-learn" type="button" class="btn-ghost">Learn this engine</button>
+            <button id="engine-commands" type="button" class="btn-ghost">Commands for this engine</button>
+            <button id="save-report" type="button" class="btn-ghost" title="Ctrl+S">Save report</button>
+          </div>
         </div>
-
-        <section class="wb-right" aria-label="Ranked hypotheses">
-          <div id="next-check" class="next-check" hidden></div>
-          <div id="hypotheses" class="hypotheses"></div>
-        </section>
+        <p id="engine-internals" class="internals"></p>
+        <form id="engine-search-form" class="engine-search" role="search">
+          <label class="visually-hidden" for="engine-search">Describe the problem</label>
+          <input id="engine-search" type="search" autocomplete="off" spellcheck="false"
+            placeholder="Describe the problem: 'queries got slow after upgrade', 'disk full', 'ORA-00060', 'replica behind'…">
+        </form>
+        <p id="engine-count" class="muted" aria-live="polite"></p>
+        <div id="engine-results" class="engine-results"></div>
       </div>
     </section>
 
     <!-- ============ ASK ============ -->
     <section id="view-ask" class="view" role="tabpanel" aria-label="Ask" hidden>
       <div class="ask-view">
-        <div class="ask-hero reveal" style="--i:0">
+        <div class="ask-hero">
           <h2>Ask in your own words</h2>
           <p>Typos are fine. Synonyms work: "slow" finds latency, "frozen" finds blocking. Error codes are matched exactly. Naming an engine narrows results to it.</p>
           <div class="examples" id="examples"></div>
@@ -88,21 +105,97 @@
       </div>
     </section>
 
+    <!-- ============ LEARN ============ -->
+    <section id="view-learn" class="view learn-view" role="tabpanel" aria-label="Learn" hidden>
+      <div class="learn-page">
+        <div class="learn-head">
+          <div class="learn-titles">
+            <h2 id="learn-title"></h2>
+            <p id="learn-family" class="muted"></p>
+          </div>
+          <label class="field">Engine
+            <select id="learn-engine"></select>
+          </label>
+          <button id="learn-reference" type="button" class="btn-ghost">Open the manual</button>
+        </div>
+        <div class="learn-grid">
+          <section class="learn-block" aria-labelledby="learn-how-title">
+            <h3 id="learn-how-title">How it works</h3>
+            <ul id="learn-overview" class="learn-points"></ul>
+          </section>
+          <section class="learn-block" aria-labelledby="learn-look-title">
+            <h3 id="learn-look-title">Where to look first</h3>
+            <p id="learn-where"></p>
+          </section>
+          <section class="learn-block learn-block-wide" aria-labelledby="learn-docs-title">
+            <h3 id="learn-docs-title">Official documentation</h3>
+            <div id="learn-docs"></div>
+          </section>
+        </div>
+        <section class="learn-block learn-block-wide learn-arch-block" aria-labelledby="learn-arch-title">
+          <div class="learn-arch-head">
+            <h3 id="learn-arch-title">Architecture</h3>
+            <button id="learn-arch-open" type="button" class="btn-ghost">Open full-size flowchart</button>
+          </div>
+          <p class="muted">How the main parts of this engine fit together, from the application down to storage and replicas.</p>
+          <div id="learn-arch" class="flow-canvas"></div>
+        </section>
+        <h3 class="learn-concepts-title">Core ideas every engine shares</h3>
+        <p class="muted">Explained in plain words, with common mistakes and the official doc sections to read next. Draw any of them as a flowchart.</p>
+        <div id="learn-level" class="flow-kinds" role="group" aria-label="Depth"></div>
+        <div id="learn-core" class="learn-concepts"></div>
+        <h3 class="learn-concepts-title">Known issues for this engine, most severe first</h3>
+        <label class="field field-wide">
+          <span class="visually-hidden">Filter concepts</span>
+          <input id="learn-filter" type="search" autocomplete="off" placeholder="Filter concepts: replica, lock, backup, memory…">
+        </label>
+        <p id="learn-count" class="muted" aria-live="polite"></p>
+        <div id="learn-concepts" class="learn-concepts"></div>
+      </div>
+    </section>
+
+    <!-- ============ FLOW ============ -->
+    <section id="view-flow" class="view flow-view" role="tabpanel" aria-label="Flowchart" hidden>
+      <div class="flow-page">
+        <div class="flow-intro">
+          <h2>Flowchart</h2>
+          <p>Describe any topic or problem. Fault Atlas draws the diagnosis as a flowchart: symptoms, safe checks, causes, fix options by risk, and when to escalate. Each box is a step you can follow.</p>
+        </div>
+        <div id="flow-kinds" class="flow-kinds" role="group" aria-label="What to draw"></div>
+        <div class="flow-controls">
+          <label class="field field-wide">Topic or problem
+            <input id="flow-input" type="search" autocomplete="off" spellcheck="false" placeholder="'replica lag', 'deadlock', 'ORA-00060', 'disk full'…">
+          </label>
+          <label class="field">Engine
+            <select id="flow-engine"></select>
+          </label>
+        </div>
+        <p id="flow-count" class="muted" aria-live="polite"></p>
+        <div id="flow-choices" class="flow-choices"></div>
+        <h3 id="flow-title" class="flow-title"></h3>
+        <div id="flow-canvas" class="flow-canvas"></div>
+        <details class="flow-outline-wrap">
+          <summary>Read the flowchart as a list</summary>
+          <ol id="flow-outline" class="flow-outline"></ol>
+        </details>
+      </div>
+    </section>
+
     <!-- ============ EVIDENCE LAB ============ -->
     <section id="view-lab" class="view" role="tabpanel" aria-label="Evidence Lab" hidden>
       <div class="lab">
-        <div class="lab-intro reveal" style="--i:0">
+        <div class="lab-intro">
           <h2>Evidence Lab</h2>
-          <p>Paste output from the command you ran: psql rows, MySQL status, mongosh JSON, redis INFO, cbstats, Oracle or SQL Server grids. Rules read it locally and report what they find. Nothing leaves this page.</p>
+          <p>Paste output from the command you ran: psql rows, MySQL status, mongosh JSON, redis INFO, cbstats, Oracle or SQL Server grids. Rules read it locally and report what they find. Nothing leaves this computer.</p>
         </div>
-        <div class="lab-controls reveal" style="--i:1">
+        <div class="lab-controls">
           <label class="field">Engine
             <select id="lab-engine"></select>
           </label>
           <button id="lab-sample" type="button" class="btn-ghost">Load sample</button>
           <button id="lab-analyze" type="button" class="primary">Analyze</button>
         </div>
-        <label class="field field-wide reveal" style="--i:2">Command output
+        <label class="field field-wide">Command output
           <textarea id="lab-text" spellcheck="false" rows="12" placeholder="Paste output here, or click Load sample."></textarea>
         </label>
         <p id="lab-status" class="muted" aria-live="polite"></p>
@@ -112,7 +205,7 @@
 
     <!-- ============ COMMANDS ============ -->
     <section id="view-commands" class="view" role="tabpanel" aria-label="Command reference" hidden>
-      <div class="cmd-filters reveal" style="--i:0">
+      <div class="cmd-filters">
         <input id="cmd-search" type="search" placeholder="Find a command: 'kill session', 'replica status', 'plan'…" aria-label="Search commands">
         <select id="cmd-engine" aria-label="Engine"></select>
         <select id="cmd-risk" aria-label="Risk">
@@ -126,9 +219,26 @@
       <div id="cmd-grid" class="cmd-grid"></div>
     </section>
 
+    <!-- ============ JOURNAL ============ -->
+    <section id="view-journal" class="view" role="tabpanel" aria-label="Incident journal" hidden>
+      <div class="journal">
+        <div class="journal-intro">
+          <h2>Incident journal</h2>
+          <p>Timestamped notes for the investigation: what you tried, what changed, who you spoke to. Saved on this computer and included in the saved report.</p>
+        </div>
+        <form id="note-form" class="note-form">
+          <label class="visually-hidden" for="note-text">New note</label>
+          <textarea id="note-text" rows="3" maxlength="4000" placeholder="e.g. 14:05 killed idle session 4120 after owner confirmed rollback is fine"></textarea>
+          <button type="submit" class="primary">Add note</button>
+        </form>
+        <p id="note-count" class="muted"></p>
+        <ol id="note-list" class="note-list"></ol>
+      </div>
+    </section>
+
     <!-- ============ ATLAS ============ -->
     <section id="view-atlas" class="view" role="tabpanel" aria-label="Atlas" hidden>
-      <div class="atlas-filters reveal" style="--i:0">
+      <div class="atlas-filters">
         <input id="atlas-search" type="search" placeholder="Filter hypotheses (typos and synonyms work)" aria-label="Filter hypotheses">
         <select id="atlas-engine" aria-label="Engine"></select>
         <select id="atlas-category" aria-label="Area"></select>
@@ -137,14 +247,45 @@
       <div id="atlas-grid" class="atlas-grid"></div>
     </section>
 
+    <!-- ============ REFERENCE ============ -->
+    <section id="view-reference" class="view reference-view" role="tabpanel" aria-label="Reference" hidden>
+      <div class="ref-page">
+        <div class="ref-head">
+          <div class="ref-titles">
+            <h2>Reference manuals</h2>
+            <p id="ref-meta" class="muted"></p>
+          </div>
+          <label class="field">Engine
+            <select id="ref-engine"></select>
+          </label>
+        </div>
+        <label class="field field-wide">
+          <span class="visually-hidden">Search the manual</span>
+          <input id="ref-search" type="search" autocomplete="off" placeholder="Search the manual: 'vacuum freeze', 'max_wal_size', 'lock_timeout'…">
+        </label>
+        <p id="ref-status" class="muted" aria-live="polite"></p>
+        <div class="ref-layout">
+          <nav class="ref-pages" aria-label="Manual chapters">
+            <label class="field">
+              <span class="visually-hidden">Filter chapters</span>
+              <input id="ref-filter" type="search" autocomplete="off" placeholder="Filter chapters">
+            </label>
+            <p id="ref-page-count" class="muted"></p>
+            <ol id="ref-page-list" class="ref-page-list"></ol>
+          </nav>
+          <article id="ref-article" class="ref-article"></article>
+        </div>
+      </div>
+    </section>
+
     <!-- ============ PROTOCOL ============ -->
     <section id="view-protocol" class="view" role="tabpanel" aria-label="Protocol" hidden>
       <div class="protocol">
-        <div class="protocol-col reveal" style="--i:0">
+        <div class="protocol-col">
           <h2>First ten minutes</h2>
           <ol id="triage"></ol>
         </div>
-        <div class="protocol-col reveal" style="--i:1">
+        <div class="protocol-col">
           <h2>Ground rules</h2>
           <ul id="safety"></ul>
         </div>
@@ -153,6 +294,17 @@
   </main>
 
   <dialog id="dialog" class="dialog" aria-label="Issue analysis"></dialog>
+
+  <dialog id="shortcuts" class="dialog dialog-small" aria-labelledby="shortcuts-title">
+    <div class="detail">
+      <header class="detail-head">
+        <button class="icon-btn" type="button" data-close-shortcuts aria-label="Close">×</button>
+        <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      </header>
+      <dl id="shortcut-list" class="shortcut-list"></dl>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <footer class="foot">
@@ -166,10 +318,23 @@
   <script src="js/issues-postgres-mysql.js"></script>
   <script src="js/issues-nosql.js"></script>
   <script src="js/issues-couchbase.js"></script>
+  <script src="js/incidents.js"></script>
   <script src="js/rules.js"></script>
   <script src="js/rules-couchbase.js"></script>
   <script src="js/commands.js"></script>
   <script src="js/search.js"></script>
+  <script src="js/features.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/learn.js"></script>
+  <script src="js/flow.js"></script>
+  <script src="js/architecture.js"></script>
+  <script src="js/concepts.js"></script>
+  <script src="js/concepts-advanced.js"></script>
+  <script src="js/reference.js"></script>
+  <script src="js/reference-postgres.js"></script>
+  <script src="js/views-learn-flow.js"></script>
+  <script src="js/views-reference.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/pwa.js"></script>
 </body>
 </html>

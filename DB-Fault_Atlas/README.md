@@ -2,20 +2,26 @@
 
 Hypothesis-driven database troubleshooting for DBAs. Describe a problem in plain words, or pick an engine and mark what you observe. The tool ranks likely root causes, suggests the check that best separates the top candidates, gives read-only diagnostics with risk-graded fixes, and reads pasted command output.
 
-## Open it
+## Install
 
-Double-click `index.html`. No server, install, or database connection is needed. The only external request is Google Fonts; without it the page uses system fonts.
+- **Windows:** see [INSTALL.md](INSTALL.md). One command: `Setup-FaultAtlas.ps1`.
+- **Android, iPhone, or any browser:** open the hosted address in Chrome, Edge or Safari and add it to your home screen. See [INSTALL.md](INSTALL.md).
+- **Any computer with a browser:** double-click `index.html`. No server, install, or database connection is needed. The only external request is Google Fonts; without it the page uses system fonts.
 
 ## Views
 
-- **Workbench**: pick an engine, mark signals (click to cycle unknown, present, absent). Hypotheses are ranked by weighted fit. Drag the divider to resize panels; on narrow screens the panels stack.
+- **Home**: engines grouped into relational and NoSQL, each with its issues, learning and commands.
 - **Ask**: type a problem in your own words. Typos, synonyms ("slow", "frozen", "behind"), error codes (ORA-01555, SQL0964C), and engine names are all understood.
-- **Evidence Lab**: paste output from psql, MySQL status, mongosh JSON, redis INFO, cbstats, or grid results. Rules report findings; "Send to Workbench" marks the implied signals.
-- **Commands**: searchable reference of commonly used commands per engine, tagged Read-only, Changes state, or Destructive.
-- **Atlas**: browse all hypotheses with filters.
+- **Learn**: per engine, an architecture diagram, plain-language core concepts with a Beginner and Advanced level, and known issues.
+- **Flow**: flowcharts of an issue's diagnosis, an engine's architecture, or a core concept, with a text version of each.
+- **Evidence Lab**: paste output from psql, MySQL status, mongosh JSON, redis INFO, cbstats, or grid results. Rules report what they find.
+- **Commands**: searchable reference per engine, tagged Read-only, Changes state, or Destructive.
+- **Journal**: timestamped incident notes, saved on this device.
+- **Atlas**: browse all issues with filters.
 - **Protocol**: first-ten-minutes checklist and ground rules.
+- **Reference**: official manuals, read and searched offline. PostgreSQL 19 is included, with its copyright notice.
 
-Keyboard: `/` or Ctrl+K opens Ask.
+Keyboard: `1` to `9` switch the first nine views, `/` or Ctrl+K opens Ask, `?` lists the shortcuts.
 
 ## Engines
 
@@ -39,7 +45,15 @@ Aliases inherit from a base engine (EPAS and Aurora PostgreSQL from PostgreSQL, 
 | `js/rules.js`, `js/rules-couchbase.js` | Evidence rules and sample inputs |
 | `js/commands.js` | Command reference |
 | `js/knowledge.js` | Original 26 starter issues (still loaded) |
-| `js/app.js` | UI rendering, events, animations, splitter, escalation summary |
+| `js/app.js` | UI rendering, events, animations, escalation summary |
+| `js/architecture.js`, `js/concepts.js`, `js/concepts-advanced.js` | Engine architecture diagrams and core concepts (beginner and advanced) |
+| `js/flow.js`, `js/views-learn-flow.js` | Flowchart model, layout and the Learn and Flow views |
+| `js/reference.js`, `js/reference-postgres.js`, `js/views-reference.js` | Offline manual: search, outline, and the imported PostgreSQL 19 reference |
+| `js/incidents.js` | Generated from `data/incidents` by `tools/build-incidents.ps1` |
+| `js/pwa.js`, `sw.js`, `manifest.webmanifest`, `icons/` | Installable app and offline support for browsers and Android |
+| `desktop/` | Windows app host (WebView2), build and installer scripts |
+| `Setup-FaultAtlas.ps1` | One-step Windows setup |
+| `tools/` | Import and build scripts: PostgreSQL manual, field incidents, icons |
 
 ## Adding content
 

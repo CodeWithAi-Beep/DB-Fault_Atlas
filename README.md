@@ -2,10 +2,16 @@
 
 Hypothesis-driven database troubleshooting for DBAs. Describe a problem in plain words, or pick an engine and mark what you observe. The tool ranks likely root causes, suggests the check that best separates the top candidates, gives read-only diagnostics with risk-graded fixes, and reads pasted command output.
 
+## Open the app
+
+**Live app: https://codewithai-beep.github.io/DB-Fault_Atlas/**
+
+Open it in any browser. No install is needed. On Android or iPhone, add it to your home screen to use it like an app.
+
 ## Install
 
-- **Windows:** see [INSTALL.md](INSTALL.md). One command: `Setup-FaultAtlas.ps1`.
-- **Android, iPhone, or any browser:** open the hosted address in Chrome, Edge or Safari and add it to your home screen. See [INSTALL.md](INSTALL.md).
+- **Windows:** run `Setup-FaultAtlas.ps1` from this repository, or use the one-file `FaultAtlas-Setup.exe` once it is attached to a release. See [INSTALL.md](INSTALL.md).
+- **Android, iPhone, or any browser:** open the [live app](https://codewithai-beep.github.io/DB-Fault_Atlas/) in Chrome, Edge or Safari and add it to your home screen. See [INSTALL.md](INSTALL.md).
 - **Any computer with a browser:** double-click `index.html`. No server, install, or database connection is needed. The only external request is Google Fonts; without it the page uses system fonts.
 
 ## Views

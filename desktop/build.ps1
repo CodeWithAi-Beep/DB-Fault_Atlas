@@ -83,6 +83,22 @@ $zip = Join-Path $desktop 'dist\FaultAtlas-3.0.0-windows.zip'
 if (Test-Path $zip) { Remove-Item -Force $zip }
 Compress-Archive -Path (Join-Path $dist '*') -DestinationPath $zip
 
+# One-file installer: FaultAtlas-Setup.exe embeds the release zip and runs its Install-FaultAtlas.ps1
+$setupExe = Join-Path $desktop 'dist\FaultAtlas-Setup.exe'
+$setupSource = Join-Path $desktop 'setup\SetupLauncher.cs'
+$setupArgs = @(
+    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+',
+    "/out:$setupExe",
+    "/win32icon:$iconPath",
+    '/reference:System.Windows.Forms.dll',
+    '/reference:System.IO.Compression.FileSystem.dll',
+    "/resource:$zip,FaultAtlas.payload.zip",
+    $setupSource
+)
+& $csc @setupArgs | ForEach-Object { Write-Host $_ }
+if ($LASTEXITCODE -ne 0) { throw "Setup compile failed with exit code $LASTEXITCODE (see compiler messages above)" }
+
 Write-Output "Built $exe"
 Write-Output "Package size: $size MB"
 Write-Output "Release zip: $zip"
+Write-Output "One-file installer: $setupExe"
